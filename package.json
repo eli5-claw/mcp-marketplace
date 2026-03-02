@@ -1,24 +1,20 @@
 {
-  "name": "@eli5/mcp-marketplace",
-  "version": "0.1.0",
+  "name": "mcp-marketplace",
   "private": true,
-  "description": "MCP Server Marketplace - A curated marketplace for Model Context Protocol servers",
   "scripts": {
     "build": "turbo run build",
-    "dev": "turbo run dev",
+    "dev": "turbo run dev --parallel",
     "lint": "turbo run lint",
     "test": "turbo run test",
-    "db:generate": "turbo run db:generate",
-    "db:migrate": "turbo run db:migrate",
-    "db:studio": "turbo run db:studio"
+    "db:migrate": "pnpm --filter @mcp-marketplace/database migrate",
+    "db:seed": "pnpm --filter @mcp-marketplace/database seed",
+    "db:generate": "pnpm --filter @mcp-marketplace/database generate",
+    "db:studio": "pnpm --filter @mcp-marketplace/database studio",
+    "clean": "turbo run clean && rm -rf node_modules"
   },
   "devDependencies": {
-    "turbo": "^2.0.0",
-    "typescript": "^5.4.0"
+    "turbo": "^1.12.4",
+    "typescript": "^5.3.3"
   },
-  "packageManager": "npm@10.0.0",
-  "workspaces": [
-    "apps/*",
-    "packages/*"
-  ]
+  "packageManager": "pnpm@8.15.0"
 }

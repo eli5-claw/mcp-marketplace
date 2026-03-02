@@ -1,0 +1,20 @@
+{
+  "name": "mcp-marketplace",
+  "private": true,
+  "scripts": {
+    "build": "turbo run build",
+    "dev": "turbo run dev --parallel",
+    "lint": "turbo run lint",
+    "test": "turbo run test",
+    "db:migrate": "pnpm --filter @mcp-marketplace/database migrate",
+    "db:seed": "pnpm --filter @mcp-marketplace/database seed",
+    "db:generate": "pnpm --filter @mcp-marketplace/database generate",
+    "db:studio": "pnpm --filter @mcp-marketplace/database studio",
+    "clean": "turbo run clean && rm -rf node_modules"
+  },
+  "devDependencies": {
+    "turbo": "^1.12.4",
+    "typescript": "^5.3.3"
+  },
+  "packageManager": "pnpm@8.15.0"
+}

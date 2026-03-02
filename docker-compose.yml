@@ -3,24 +3,22 @@ version: '3.8'
 services:
   postgres:
     image: ankane/pgvector:latest
-    container_name: mcp-postgres
     environment:
-      POSTGRES_USER: mcp
-      POSTGRES_PASSWORD: mcp_secret
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
       POSTGRES_DB: mcp_marketplace
     ports:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U mcp -d mcp_marketplace"]
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
       interval: 5s
       timeout: 5s
       retries: 5
 
   redis:
     image: redis:7-alpine
-    container_name: mcp-redis
     ports:
       - "6379:6379"
     volumes:
@@ -31,26 +29,45 @@ services:
       timeout: 5s
       retries: 5
 
-  # Discovery Service (Python FastAPI)
-  discovery:
+  api:
     build:
-      context: ./apps/discovery
-      dockerfile: Dockerfile
-    container_name: mcp-discovery
+      context: .
+      dockerfile: apps/api/Dockerfile
     ports:
-      - "8000:8000"
+      - "3001:3001"
     environment:
-      - DATABASE_URL=postgresql+asyncpg://mcp:mcp_secret@postgres:5432/mcp_marketplace
-      - REDIS_URL=redis://redis:6379/0
-      - EMBEDDING_MODEL=sentence-transformers/all-MiniLM-L6-v2
+      - NODE_ENV=development
+      - DATABASE_URL=postgresql://postgres:postgres@postgres:5432/mcp_marketplace
+      - REDIS_URL=redis://redis:6379
+      - JWT_SECRET=dev-secret-key
+      - JWT_EXPIRES_IN=7d
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
     volumes:
-      - ./apps/discovery:/app
-    command: uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+      - ./apps/api:/app/apps/api
+      - ./packages:/app/packages
+      - /app/node_modules
+      - /app/apps/api/node_modules
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=development
+      - NEXT_PUBLIC_API_URL=http://localhost:3001
+    depends_on:
+      - api
+    volumes:
+      - ./apps/web:/app/apps/web
+      - ./packages:/app/packages
+      - /app/node_modules
+      - /app/apps/web/node_modules
 
 volumes:
   postgres_data:

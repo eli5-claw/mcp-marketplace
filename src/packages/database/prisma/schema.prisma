@@ -1,0 +1,274 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  name      String?
+  avatar    String?
+  role      UserRole @default(USER)
+  
+  // Authentication
+  passwordHash String?
+  clerkId      String? @unique
+  
+  // Relations
+  reviews   Review[]
+  servers   MCPServer[]
+  orgMembers OrgMember[]
+  submissions ServerSubmission[]
+  auditLogs AuditLog[]
+  apiKeys   ApiKey[]
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("users")
+}
+
+model ApiKey {
+  id          String   @id @default(uuid())
+  key         String   @unique
+  name        String
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  lastUsedAt  DateTime?
+  expiresAt   DateTime
+  revokedAt   DateTime?
+  
+  createdAt   DateTime @default(now())
+
+  @@index([userId])
+  @@map("api_keys")
+}
+
+model Organization {
+  id          String   @id @default(uuid())
+  slug        String   @unique
+  name        String
+  description String?
+  
+  // Settings stored as JSON
+  settings    Json     @default("{}")
+  
+  // Relations
+  members     OrgMember[]
+  servers     MCPServer[]
+  workflows   ApprovalWorkflow[]
+  submissions ServerSubmission[]
+  auditLogs   AuditLog[]
+  
+  createdAt   DateTime @default(now())
+
+  @@map("organizations")
+}
+
+model OrgMember {
+  id             String @id @default(uuid())
+  organizationId String
+  userId         String
+  role           OrgRole @default(MEMBER)
+  joinedAt       DateTime @default(now())
+  
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, userId])
+  @@map("org_members")
+}
+
+model MCPServer {
+  id                String   @id @default(uuid())
+  slug              String   @unique
+  name              String
+  description       String
+  shortDescription  String?  @db.VarChar(280)
+  
+  source            ServerSource @default(COMMUNITY)
+  registryUrl       String?
+  repositoryUrl     String
+  homepageUrl       String?
+  
+  transport         TransportType
+  runtime           RuntimeType
+  mcpVersion        String
+  
+  packageName       String?
+  installCommand    String
+  configurationSchema Json    @default("{}")
+  
+  categories        String[]
+  capabilities      Json     @default("[]")
+  
+  // Stats stored as JSON
+  stats             Json     @default("{\"downloadCount\":0,\"installCount\":0,\"viewCount\":0,\"lastWeekDownloads\":0}")
+  rating            Json     @default("{\"average\":0,\"count\":0,\"breakdown\":{\"1\":0,\"2\":0,\"3\":0,\"4\":0,\"5\":0}}")
+  
+  ownerId           String
+  organizationId    String?
+  
+  status            ServerStatus @default(PENDING)
+  publishedAt       DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  version           String
+  
+  // Full-text search
+  searchVector      Unsupported("tsvector")?
+  
+  // Embedding for semantic search
+  embedding         Unsupported("vector(384)")?
+  
+  // Relations
+  owner             User         @relation(fields: [ownerId], references: [id])
+  organization      Organization? @relation(fields: [organizationId], references: [id])
+  reviews           Review[]
+  submissions       ServerSubmission[]
+
+  @@index([status])
+  @@index([source])
+  @@index([organizationId])
+  @@index([categories])
+  @@map("servers")
+}
+
+model Review {
+  id              String   @id @default(uuid())
+  serverId        String
+  authorId        String
+  
+  rating          Int      @db.SmallInt
+  title           String
+  content         String
+  categories      Json     // { documentation, reliability, easeOfUse, performance }
+  
+  verified        Boolean  @default(false)
+  versionTested   String?
+  
+  helpfulCount    Int      @default(0)
+  
+  status          ReviewStatus @default(PENDING)
+  moderationNotes String?
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  
+  server          MCPServer @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  author          User      @relation(fields: [authorId], references: [id])
+
+  @@index([serverId])
+  @@index([status])
+  @@map("reviews")
+}
+
+model ApprovalWorkflow {
+  id             String   @id @default(uuid())
+  organizationId String
+  name           String
+  stages         Json     // Array of workflow stages
+  appliesTo      String   @default("all")
+  customRules    Json?
+  
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  submissions    ServerSubmission[]
+  
+  createdAt      DateTime @default(now())
+
+  @@map("approval_workflows")
+}
+
+model ServerSubmission {
+  id             String   @id @default(uuid())
+  serverId       String?
+  organizationId String?
+  submittedBy    String
+  workflowId     String?
+  currentStage   Int      @default(0)
+  status         SubmissionStatus @default(PENDING)
+  decisions      Json     @default("[]")
+  createdAt      DateTime @default(now())
+  completedAt    DateTime?
+  
+  server         MCPServer?       @relation(fields: [serverId], references: [id])
+  organization   Organization?    @relation(fields: [organizationId], references: [id])
+  submitter      User             @relation(fields: [submittedBy], references: [id])
+  workflow       ApprovalWorkflow? @relation(fields: [workflowId], references: [id])
+
+  @@map("server_submissions")
+}
+
+model AuditLog {
+  id             String   @id @default(uuid())
+  organizationId String?
+  userId         String?
+  action         String
+  resourceType   String
+  resourceId     String?
+  metadata       Json?
+  createdAt      DateTime @default(now())
+  
+  organization   Organization? @relation(fields: [organizationId], references: [id])
+  user           User?         @relation(fields: [userId], references: [id])
+
+  @@index([organizationId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+// Enums
+enum UserRole {
+  USER
+  ADMIN
+}
+
+enum OrgRole {
+  OWNER
+  ADMIN
+  CURATOR
+  MEMBER
+}
+
+enum ServerSource {
+  REGISTRY
+  COMMUNITY
+  ENTERPRISE
+}
+
+enum TransportType {
+  STDIO
+  SSE
+  WEBSOCKET
+}
+
+enum RuntimeType {
+  NODE
+  PYTHON
+  DOCKER
+  BINARY
+}
+
+enum ServerStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  DEPRECATED
+}
+
+enum ReviewStatus {
+  PENDING
+  APPROVED
+  FLAGGED
+  REMOVED
+}
+
+enum SubmissionStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
